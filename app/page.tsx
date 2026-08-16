@@ -1843,8 +1843,20 @@ export default function Home() {
     if (!canvas) return;
     const resize = () => {
       const parent = canvas.parentElement;
-      const width = Math.max(720, Math.round(parent?.clientWidth ?? 980));
-      const height = Math.max(480, Math.round(parent?.clientHeight || width * 0.78));
+      const parentWidth = Math.round(parent?.clientWidth ?? 980);
+      const compactViewport = window.matchMedia("(max-width: 680px), (max-width: 900px) and (pointer: coarse)").matches;
+      // On phones the canvas backing store must follow the actual viewport width.
+      // Keeping the desktop-only 720px minimum compressed a 720px scene into a
+      // narrow CSS box while preserving the full screen height, making the map
+      // and every unit look unnaturally tall.
+      const width = compactViewport ? Math.max(280, parentWidth) : Math.max(720, parentWidth);
+      // In compact layouts the canvas sits behind full-screen dialogs while on
+      // the title/upgrade screen. Reading that wrapper's content-driven height
+      // creates a resize feedback loop, so use the real visual viewport instead.
+      const parentHeight = compactViewport
+        ? Math.round(window.visualViewport?.height ?? window.innerHeight)
+        : Math.round(parent?.clientHeight || width * 0.78);
+      const height = compactViewport ? Math.max(280, parentHeight) : Math.max(480, parentHeight);
       setCanvasSize({ width, height });
     };
     resize();

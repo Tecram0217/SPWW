@@ -151,6 +151,11 @@ dd small { color: var(--muted); }
 .controls-card li b { color: var(--gold); font: 700 10px ui-monospace, monospace; }
 
 /* Full-screen battlefield HUD */
+.app-shell:not(.battle-shell) {
+  height: 100dvh;
+  overflow: hidden;
+}
+
 .battle-shell {
   position: fixed;
   inset: 0;
@@ -620,6 +625,7 @@ dd small { color: var(--muted); }
 
 @media (max-width: 680px), (max-width: 900px) and (pointer: coarse) {
   main { padding: 10px; }
+  canvas { min-width: 0; }
   .topbar { padding-top: 4px; }
   .game-layout { padding-top: 10px; }
   .map-toolbar { flex-wrap: wrap; }
@@ -703,13 +709,17 @@ dd small { color: var(--muted); }
   .battle-shell .unit-title { margin: 8px 0 10px; }
   .battle-shell .selection-summary { margin: 8px 0; }
   .title-screen { padding: 8px; }
-  .title-frame { width: 100%; }
+  .title-frame { width: 100%; min-height: calc(100dvh - 16px); }
   .title-classification { padding: 8px 13px; }
-  .title-copy { min-height: 520px; padding: 43px 24px 34px; }
-  .title-copy h2 { font-size: 58px; }
+  .title-layout { min-height: 0; }
+  .title-copy { min-height: 0; padding: 28px 20px 22px; border-bottom: 0; }
+  .title-copy h2 { font-size: clamp(46px, 16vw, 58px); }
+  .title-copy .screen-kicker { margin-bottom: 12px; }
+  .title-objective { margin-top: 20px; padding-block: 11px; }
+  .title-copy .title-actions { margin-top: 18px; }
   .title-copy .title-actions { display: grid; grid-template-columns: 1fr; width: 100%; }
   .title-copy .primary-screen-button, .title-copy .secondary-screen-button { min-width: 0; }
-  .title-dossier { min-height: 470px; padding: 14px; }
+  .title-dossier { display: none; }
   .title-tactical-map { min-height: 285px; }
   .title-unit-heavy { width: 180px; }
   .title-unit-medium { width: 134px; left: 38px; bottom: 65px; }
@@ -717,7 +727,7 @@ dd small { color: var(--muted); }
   .title-dossier .wave-preview { grid-template-columns: repeat(3, 1fr); }
   .title-dossier .wave-preview article { display: grid; grid-template-columns: 1fr; }
   .title-dossier .wave-preview small { grid-column: auto; }
-  .title-footer { gap: 7px 12px; }
+  .title-footer { flex-wrap: wrap; gap: 7px 12px; padding: 9px 13px; }
   .title-footer em { display: none; }
 }
 
