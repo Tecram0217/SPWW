@@ -9,7 +9,7 @@ const MAP_W = 32;
 const MAP_H = 64;
 const AIR_SUPPORT_CHARGES = 0;
 const TOTAL_DAYS = 5;
-const COMMAND_POINTS_PER_DAY = 4;
+const COMMAND_POINTS_PER_DAY = 7;
 const AIRCRAFT_ALTITUDE_LEVELS = 8;
 const AIRCRAFT_SPRITE_SIZE = 96;
 const PUBLIC_BASE_PATH = (process.env.NEXT_PUBLIC_BASE_PATH ?? "").replace(/\/$/, "");
@@ -96,6 +96,7 @@ type PinchGesture = { startDistance: number; startZoom: number; sceneAnchor: Scr
 type TreePinchGesture = { startDistance: number; startZoom: number; contentAnchor: ScreenPoint };
 type CommandMode = "move" | "attack" | "airstrike" | null;
 type GamePhase = "title" | "training" | "playing" | "paused" | "upgrade" | "gameover" | "victory";
+type UpgradeStage = "supply" | "skills";
 type SupplyCardId = "rifle-reinforce" | "artillery-reinforce" | "medic-reinforce" | "field-hospital" | "ammunition" | "entrenchment" | "air-sortie" | "vehicle-reinforce";
 type SkillId = "field-command" | "logistics-network" | "combined-arms" | "infantry-health" | "infantry-fire" | "infantry-range" | "infantry-drill" | "hmg-team" | "artillery-range" | "artillery-drill" | "artillery-power" | "artillery-fortification" | "artillery-battery" | "medical-training" | "medical-range" | "medical-vitality" | "medical-reserve" | "field-surgery" | "armored-car" | "armor-plating" | "light-tank" | "tank-gunnery" | "medium-tank" | "air-support" | "air-reserve" | "air-strike-power" | "air-strike-width" | "air-squadron";
 type SkillNode = { id: SkillId; branch: string; title: string; description: string; cost: number; requires?: SkillId };
@@ -1455,6 +1456,9 @@ export default function Home() {
   const [supplyChoices, setSupplyChoices] = useState<SupplyCardId[]>([]);
   const [supplyChosen, setSupplyChosen] = useState(false);
   const [selectedSupplyCard, setSelectedSupplyCard] = useState<SupplyCardId | null>(null);
+  const [upgradeStage, setUpgradeStage] = useState<UpgradeStage>("supply");
+  const [mobileCommandMenuOpen, setMobileCommandMenuOpen] = useState(false);
+  const [mobileIntelOpen, setMobileIntelOpen] = useState(false);
   const [airUnlocked, setAirUnlocked] = useState(false);
   const [airStrikePower, setAirStrikePower] = useState(1);
   const [airStrikeWidth, setAirStrikeWidth] = useState(1);
@@ -1791,6 +1795,9 @@ export default function Home() {
           setSupplyChoices(drawSupplyCards(restoredRoster, airUnlocked));
           setSupplyChosen(false);
           setSelectedSupplyCard(null);
+          setUpgradeStage("supply");
+          setMobileCommandMenuOpen(false);
+          setMobileIntelOpen(false);
           supplyChosenRef.current = false;
           transitioningDayRef.current = false;
           setCommandPoints((current) => current + COMMAND_POINTS_PER_DAY);
@@ -3386,6 +3393,7 @@ export default function Home() {
 
   const clearSelection = () => {
     setSelectedUnitIds([]);
+    setMobileIntelOpen(false);
     setSelectionMode(false);
     setCommandMode(null);
     setDragRect(null);
@@ -3578,6 +3586,7 @@ export default function Home() {
     if (cardId === "air-sortie") setAirSupportCharges((current) => current + 2);
     setSupplyChosen(true);
     setSelectedSupplyCard(cardId);
+    setUpgradeStage("skills");
     setMessage(`補給「${SUPPLY_CARDS[cardId].title}」を受領しました`);
   };
 
@@ -3685,6 +3694,9 @@ export default function Home() {
     setSupplyChoices([]);
     setSupplyChosen(false);
     setSelectedSupplyCard(null);
+    setUpgradeStage("supply");
+    setMobileCommandMenuOpen(false);
+    setMobileIntelOpen(false);
     supplyChosenRef.current = false;
     transitioningDayRef.current = false;
     setSpawnCountdown(3);
@@ -3803,70 +3815,82 @@ export default function Home() {
               <div><p className="screen-kicker">DAY {currentDay} COMPLETE</p><h2 id="upgrade-title">補給・作戦強化</h2></div>
               <div className="command-points"><small>戦功</small><strong>{commandPoints}</strong><span>CP</span></div>
             </div>
+            <div className="upgrade-progress" aria-label={`強化フェーズ ${upgradeStage === "supply" ? "1" : "2"} / 2`}>
+              <span className={upgradeStage === "supply" ? "active" : "done"}><b>01</b>補給を選択</span>
+              <i aria-hidden="true" />
+              <span className={upgradeStage === "skills" ? "active" : ""}><b>02</b>技術ツリー</span>
+            </div>
             <p className="upgrade-instruction">
               {revivedUnitCount > 0
                 ? `戦力再編で撃破された${revivedUnitCount}部隊が最大体力で復帰しました。`
                 : "全生存部隊が次の戦闘へ続投します。"}
-              補給カードを1枚選択し、毎日獲得する{COMMAND_POINTS_PER_DAY} CPの戦功で任意のスキルを取得してください。
+              {upgradeStage === "supply"
+                ? " まず3枚から補給を1枚選択してください。選択後に技術ツリーへ進みます。"
+                : ` 毎日獲得する${COMMAND_POINTS_PER_DAY} CPの戦功で任意のスキルを取得してください。`}
             </p>
-            <div className="supply-grid" aria-label="補給カード">
-              {supplyChoices.map((cardId) => {
-                const card = SUPPLY_CARDS[cardId];
-                const isSelected = cardId === selectedSupplyCard;
-                return <button type="button" key={cardId} onClick={() => chooseSupplyCard(cardId)} disabled={supplyChosen} className={isSelected ? "selected-card" : supplyChosen ? "not-selected" : ""}>
-                  <small>{card.tag}</small><strong>{card.title}</strong><span>{card.description}</span><b>{isSelected ? "受領済み" : supplyChosen ? "未選択" : "この補給を選ぶ"}</b>
-                </button>;
-              })}
-            </div>
-            <div className="skill-tree-toolbar">
-              <span>統合司令部から兵科ドクトリンへ分岐　ドラッグ移動／二本指ピンチ・ホイールで拡大縮小</span>
-              <div><button type="button" onClick={() => setSkillTreeZoom((value) => Math.max(0.42, value - 0.12))}>−</button><b>{Math.round(skillTreeZoom * 100)}%</b><button type="button" onClick={() => setSkillTreeZoom((value) => Math.min(1.5, value + 0.12))}>＋</button></div>
-            </div>
-            <div
-              className="skill-tree-viewport"
-              aria-label="作戦内スキルツリー"
-              onPointerDown={onSkillTreePointerDown}
-              onPointerMove={onSkillTreePointerMove}
-              onPointerUp={onSkillTreePointerUp}
-              onPointerCancel={onSkillTreePointerUp}
-              onWheel={onSkillTreeWheel}
-            >
-              <div className="skill-tree-board" style={{ transform: `translate(${skillTreePan.x}px, ${skillTreePan.y}px) scale(${skillTreeZoom})` }}>
-                <section className="skill-trunk" aria-label="統合司令部の共通技術">
-                  <h3>統合司令部</h3>
-                  {SKILL_TRUNK.map((node, index) => {
-                    const learned = purchasedSkills.includes(node.id);
-                    const prerequisiteMet = !node.requires || purchasedSkills.includes(node.requires);
-                    return <div className="skill-node-wrap" key={node.id}>
-                      {index > 0 && <i aria-hidden="true" />}
-                      <button type="button" className={learned ? "learned" : ""} onClick={() => purchaseSkill(node)} disabled={learned || !prerequisiteMet || commandPoints < node.cost}>
-                        <small>TIER {index + 1}</small><strong>{node.title}</strong><span>{node.description}</span><b>{learned ? "取得済み" : `${node.cost} CP`}</b>
-                      </button>
-                    </div>;
-                  })}
-                </section>
-                <div className="skill-branch-fork" aria-hidden="true">
-                  {SKILL_BRANCHES.map((branch) => <i key={branch} />)}
-                </div>
-                <div className="skill-branch-grid">
-                  {SKILL_BRANCHES.map((branch) => <section className="skill-branch" key={branch} data-branch={branch}>
-                    <h3>{branch}ドクトリン</h3>
-                    {SKILL_NODES.filter((node) => node.branch === branch).map((node, index) => {
-                      const learned = purchasedSkills.includes(node.id);
-                      const prerequisiteMet = !node.requires || purchasedSkills.includes(node.requires);
-                      const prerequisite = node.requires ? SKILL_NODES.find((candidate) => candidate.id === node.requires) : undefined;
-                      return <div className="skill-node-wrap" key={node.id}>
-                        {index > 0 && <i aria-hidden="true" />}
-                        <button type="button" className={learned ? "learned" : ""} onClick={() => purchaseSkill(node)} disabled={learned || !prerequisiteMet || commandPoints < node.cost}>
-                          <small>TIER {index + SKILL_TRUNK.length + 1}</small><strong>{node.title}</strong><span>{node.description}</span><b>{learned ? "取得済み" : !prerequisiteMet ? `${prerequisite?.title ?? "前提技術"} 必須` : `${node.cost} CP`}</b>
-                        </button>
-                      </div>;
-                    })}
-                  </section>)}
-                </div>
+            {upgradeStage === "supply" ? (
+              <div className="supply-grid" aria-label="補給カード">
+                {supplyChoices.map((cardId) => {
+                  const card = SUPPLY_CARDS[cardId];
+                  return <button type="button" key={cardId} onClick={() => chooseSupplyCard(cardId)}>
+                    <small>{card.tag}</small><strong>{card.title}</strong><span>{card.description}</span><b>この補給を選ぶ</b>
+                  </button>;
+                })}
               </div>
-            </div>
-            <button type="button" className="primary-screen-button next-day-button" onClick={beginNextDay} disabled={!supplyChosen}>{supplyChosen ? `${currentDay + 1}日目へ進む` : "補給を1枚選択してください"}</button>
+            ) : (
+              <div className="skill-stage">
+                {selectedSupplyCard && <div className="selected-supply-summary"><span>受領した補給</span><strong>{SUPPLY_CARDS[selectedSupplyCard].title}</strong><small>{SUPPLY_CARDS[selectedSupplyCard].description}</small></div>}
+                <div className="skill-tree-toolbar">
+                  <span>ドラッグ移動／二本指ピンチで拡大縮小</span>
+                  <div><button type="button" onClick={() => setSkillTreeZoom((value) => Math.max(0.42, value - 0.12))} aria-label="技術ツリーを縮小">−</button><b>{Math.round(skillTreeZoom * 100)}%</b><button type="button" onClick={() => setSkillTreeZoom((value) => Math.min(1.5, value + 0.12))} aria-label="技術ツリーを拡大">＋</button></div>
+                </div>
+                <div
+                  className="skill-tree-viewport"
+                  aria-label="作戦内スキルツリー"
+                  onPointerDown={onSkillTreePointerDown}
+                  onPointerMove={onSkillTreePointerMove}
+                  onPointerUp={onSkillTreePointerUp}
+                  onPointerCancel={onSkillTreePointerUp}
+                  onWheel={onSkillTreeWheel}
+                >
+                  <div className="skill-tree-board" style={{ transform: `translate(${skillTreePan.x}px, ${skillTreePan.y}px) scale(${skillTreeZoom})` }}>
+                    <section className="skill-trunk" aria-label="統合司令部の共通技術">
+                      <h3>統合司令部</h3>
+                      {SKILL_TRUNK.map((node, index) => {
+                        const learned = purchasedSkills.includes(node.id);
+                        const prerequisiteMet = !node.requires || purchasedSkills.includes(node.requires);
+                        return <div className="skill-node-wrap" key={node.id}>
+                          {index > 0 && <i aria-hidden="true" />}
+                          <button type="button" className={learned ? "learned" : ""} onClick={() => purchaseSkill(node)} disabled={learned || !prerequisiteMet || commandPoints < node.cost}>
+                            <small>TIER {index + 1}</small><strong>{node.title}</strong><span>{node.description}</span><b>{learned ? "取得済み" : `${node.cost} CP`}</b>
+                          </button>
+                        </div>;
+                      })}
+                    </section>
+                    <div className="skill-branch-fork" aria-hidden="true">
+                      {SKILL_BRANCHES.map((branch) => <i key={branch} />)}
+                    </div>
+                    <div className="skill-branch-grid">
+                      {SKILL_BRANCHES.map((branch) => <section className="skill-branch" key={branch} data-branch={branch}>
+                        <h3>{branch}ドクトリン</h3>
+                        {SKILL_NODES.filter((node) => node.branch === branch).map((node, index) => {
+                          const learned = purchasedSkills.includes(node.id);
+                          const prerequisiteMet = !node.requires || purchasedSkills.includes(node.requires);
+                          const prerequisite = node.requires ? SKILL_NODES.find((candidate) => candidate.id === node.requires) : undefined;
+                          return <div className="skill-node-wrap" key={node.id}>
+                            {index > 0 && <i aria-hidden="true" />}
+                            <button type="button" className={learned ? "learned" : ""} onClick={() => purchaseSkill(node)} disabled={learned || !prerequisiteMet || commandPoints < node.cost}>
+                              <small>TIER {index + SKILL_TRUNK.length + 1}</small><strong>{node.title}</strong><span>{node.description}</span><b>{learned ? "取得済み" : !prerequisiteMet ? `${prerequisite?.title ?? "前提技術"} 必須` : `${node.cost} CP`}</b>
+                            </button>
+                          </div>;
+                        })}
+                      </section>)}
+                    </div>
+                  </div>
+                </div>
+                <button type="button" className="primary-screen-button next-day-button" onClick={beginNextDay}>{currentDay + 1}日目へ進む</button>
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -4006,6 +4030,25 @@ export default function Home() {
                 : <><button type="button" onClick={() => setGamePhase("paused")}><i aria-hidden="true">Ⅱ</i>一時停止</button><button type="button" className="reset-operation" onClick={confirmReset}><i aria-hidden="true">↻</i>作戦リセット</button></>}
             </div>
           </div>
+          <nav className="mobile-command-bar" aria-label="スマートフォン用戦術指令">
+            <button type="button" className={selectionMode ? "active select" : "select"} onClick={toggleSelectionMode} aria-pressed={selectionMode}><i aria-hidden="true">⌖</i><span>{selectionMode ? "完了" : "選択"}</span></button>
+            <button type="button" className={commandMode === "move" ? "active move" : "move"} onClick={() => chooseCommand("move")} disabled={!selectedUnits.length || selectionMode || (gamePhase === "training" && trainingStep !== 1)} aria-pressed={commandMode === "move"}><i aria-hidden="true">➜</i><span>移動</span></button>
+            <button type="button" className={commandMode === "attack" ? "active attack" : "attack"} onClick={() => chooseCommand("attack")} disabled={!selectedUnits.length || selectionMode || (gamePhase === "training" && !trainingAllowsAttack)} aria-pressed={commandMode === "attack"}><i aria-hidden="true">◎</i><span>攻撃</span></button>
+            <button type="button" onClick={holdSelectedUnits} disabled={!selectedUnits.length || selectionMode || (gamePhase === "training" && trainingStep !== 3)}><i aria-hidden="true">▣</i><span>待機</span></button>
+            <button type="button" onClick={retreatToCover} disabled={!selectedUnits.length || selectionMode || (gamePhase === "training" && trainingStep !== 4)}><i aria-hidden="true">◢</i><span>退避</span></button>
+            <button type="button" className={mobileCommandMenuOpen ? "active more" : "more"} onClick={() => { setMobileIntelOpen(false); setMobileCommandMenuOpen((open) => !open); }} aria-expanded={mobileCommandMenuOpen}><i aria-hidden="true">•••</i><span>その他</span></button>
+          </nav>
+          {mobileCommandMenuOpen && <div className="mobile-command-menu" role="menu" aria-label="その他の戦術操作">
+            <button type="button" onClick={() => { recallLastCommandSelection(); setMobileCommandMenuOpen(false); }} disabled={!lastCommandSelectionIds.some((id) => units.some((unit) => unit.team === "ally" && unit.id === id))}>↶ 直前部隊</button>
+            <button type="button" onClick={() => { clearSelection(); setMobileCommandMenuOpen(false); }} disabled={!selectionMode && selectedUnitIds.length === 0}>× 選択解除</button>
+            <button type="button" className={commandMode === "airstrike" ? "active" : ""} onClick={() => { chooseAirSupport(); setMobileCommandMenuOpen(false); }} disabled={selectionMode || !airUnlocked || airSupportCharges <= 0 || (gamePhase === "training" && trainingStep !== 5)}>✦ {airUnlocked ? `航空 ×${airSupportCharges}` : "航空 未解禁"}</button>
+            <button type="button" onClick={() => { setShowGrid((value) => !value); setMobileCommandMenuOpen(false); }}># {showGrid ? "グリッド非表示" : "グリッド表示"}</button>
+            <button type="button" onClick={() => { resetCamera(); setMobileCommandMenuOpen(false); }}>◇ 視点中央</button>
+            {gamePhase === "training"
+              ? <button type="button" onClick={returnToTitle}>← 訓練終了</button>
+              : <button type="button" onClick={() => { setMobileCommandMenuOpen(false); setGamePhase("paused"); }}>Ⅱ 一時停止</button>}
+            {gamePhase !== "training" && <button type="button" className="danger" onClick={confirmReset}>↻ 作戦リセット</button>}
+          </div>}
           <div className="canvas-wrap">
             <canvas
               ref={canvasRef}
@@ -4018,6 +4061,12 @@ export default function Home() {
               aria-label="64×32ピクセルのクォータービュー戦場マップ。通常時はドラッグで視点移動、二本指のピンチ操作で拡大縮小、選択モードではタップまたはドラッグで味方を選択できます。"
             />
           </div>
+          {(selectedUnits.length > 0 || selectedObject) && <button type="button" className={`mobile-selection-chip ${mobileIntelOpen ? "active" : ""}`} onClick={() => { setMobileCommandMenuOpen(false); setMobileIntelOpen((open) => !open); }} aria-expanded={mobileIntelOpen}>
+            <strong>{selectedUnits.length > 1 ? selectedUnits.length : selectedUnit ? unitToken(selectedUnit) : "OBJ"}</strong>
+            <span>{selectedUnits.length > 1 ? `${selectedUnits.length}個部隊を選択中` : selectedUnit ? selectedUnit.name : selectedObject?.name}</span>
+            <small>{selectedUnit ? `HP ${selectedUnit.hp}/${selectedUnit.maxHp}` : selectedObject ? `HP ${selectedObject.hp}/${selectedObject.maxHp}` : "詳細"}</small>
+            <i aria-hidden="true">{mobileIntelOpen ? "▼" : "▲"}</i>
+          </button>}
           <div className="map-footer">
             <span>🏠 家屋：射線遮蔽</span>
             <span>🌲 木：{TOTAL_TREE_COUNT}本・移動障害</span>
@@ -4035,7 +4084,8 @@ export default function Home() {
           </div>
         </div>
 
-        <aside className={`${selectedUnits.length ? "has-unit-selection" : ""} ${selectedObject ? "has-object-selection" : ""}`.trim()}>
+        <aside className={`${selectedUnits.length ? "has-unit-selection" : ""} ${selectedObject ? "has-object-selection" : ""} ${mobileIntelOpen ? "mobile-info-open" : ""}`.trim()}>
+          <button type="button" className="mobile-info-close" onClick={() => setMobileIntelOpen(false)}>情報を閉じる ×</button>
           <section className="intel-card">
             <p className="card-label">SELECTED TILE</p>
             <div className="coordinate"><strong>{String(selectedTile.x).padStart(2, "0")}</strong><em>:</em><strong>{String(selectedTile.y).padStart(2, "0")}</strong></div>
